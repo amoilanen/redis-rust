@@ -10,12 +10,14 @@ pub mod zrank;
 pub mod zrange;
 pub mod zcard;
 pub mod zscore;
+pub mod zrem;
 
 pub use zadd::ZAdd;
 pub use zrank::ZRank;
 pub use zrange::ZRange;
 pub use zcard::ZCard;
 pub use zscore::ZScore;
+pub use zrem::ZRem;
 
 /// Build a `ZADD` command from its parts, e.g.
 /// `zadd(&["ZADD", "z", "1", "m"])`.

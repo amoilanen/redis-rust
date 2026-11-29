@@ -83,6 +83,17 @@ impl SortedSet {
         }
     }
 
+    /// Removes `member` from the set. Returns `true` if it was there.
+    pub fn remove(&mut self, member: &str) -> bool {
+        match self.scores.remove(member) {
+            Some(score) => {
+                self.ordered.remove(&ScoredMember::new(score, member));
+                true
+            }
+            None => false,
+        }
+    }
+
     pub fn score(&self, member: &str) -> Option<f64> {
         self.scores.get(member).copied()
     }
@@ -210,6 +221,40 @@ mod tests {
 
         assert_eq!(set.rank("b"), Some(0));
         assert_eq!(set.rank("a"), Some(1));
+    }
+
+    #[test]
+    fn test_remove_deletes_member_from_both_views() {
+        let mut set = SortedSet::new();
+        set.add("foo", 80.5);
+        set.add("baz", 50.3);
+        set.add("bar", 80.5);
+
+        assert!(set.remove("baz"));
+        assert_eq!(set.len(), 2);
+        assert_eq!(set.score("baz"), None);
+        assert_eq!(set.rank("baz"), None);
+        assert_eq!(members(&set), vec![ScoredMember::new(80.5, "bar"), ScoredMember::new(80.5, "foo")]);
+    }
+
+    #[test]
+    fn test_remove_missing_member_changes_nothing() {
+        let mut set = SortedSet::new();
+        set.add("a", 1.0);
+
+        assert!(!set.remove("missing"));
+        assert_eq!(members(&set), vec![ScoredMember::new(1.0, "a")]);
+    }
+
+    #[test]
+    fn test_removed_member_can_be_added_again() {
+        let mut set = SortedSet::new();
+        set.add("a", 1.0);
+        set.remove("a");
+
+        assert!(set.is_empty());
+        assert!(set.add("a", 2.0));
+        assert_eq!(members(&set), vec![ScoredMember::new(2.0, "a")]);
     }
 
     #[test]

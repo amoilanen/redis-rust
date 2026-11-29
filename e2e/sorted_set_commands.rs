@@ -1,4 +1,4 @@
-/// E2E tests for sorted set commands: ZADD, ZRANK, ZRANGE, ZCARD, ZSCORE, and their
+/// E2E tests for sorted set commands: ZADD, ZRANK, ZRANGE, ZCARD, ZSCORE, ZREM, and their
 /// interaction with TYPE.
 ///
 /// Each test starts a fresh master server process, sends commands over TCP,
@@ -251,5 +251,49 @@ fn test_zscore_errors_keep_connection_usable() -> Result<()> {
 
     assert_eq!(client.send_command(&["ZADD", "z", "1", "m"])?, "1");
     assert_eq!(client.send_command_resp(&["ZSCORE", "z", "m"])?, bulk("1"));
+    Ok(())
+}
+
+#[test]
+fn test_zrem_removes_members() -> Result<()> {
+    let port = find_free_port();
+    let server = ServerProcess::start_master(port);
+    let mut client = server.client();
+
+    for (score, member) in [("80.5", "foo"), ("50.3", "baz"), ("80.5", "bar")] {
+        assert_eq!(client.send_command(&["ZADD", "zset_key", score, member])?, "1");
+    }
+
+    assert_eq!(client.send_command_resp(&["ZREM", "zset_key", "baz"])?, int(1));
+    assert_eq!(
+        client.send_command_resp(&["ZRANGE", "zset_key", "0", "-1"])?,
+        array(vec![bulk("bar"), bulk("foo")])
+    );
+    assert_eq!(client.send_command_resp(&["ZREM", "zset_key", "missing_member"])?, int(0));
+
+    // Removing the last members deletes the key.
+    assert_eq!(client.send_command_resp(&["ZREM", "zset_key", "foo", "bar"])?, int(2));
+    assert_eq!(client.send_command(&["TYPE", "zset_key"])?, "none");
+    Ok(())
+}
+
+#[test]
+fn test_zrem_errors_keep_connection_usable() -> Result<()> {
+    let port = find_free_port();
+    let server = ServerProcess::start_master(port);
+    let mut client = server.client();
+
+    let err = client.send_command(&["ZREM", "z"]).unwrap_err();
+    assert_eq!(err.to_string(), "ERR wrong number of arguments for 'zrem' command");
+
+    assert_eq!(client.send_command(&["SET", "s", "v"])?, "OK");
+    let err = client.send_command(&["ZREM", "s", "m"]).unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "WRONGTYPE Operation against a key holding the wrong kind of value"
+    );
+
+    assert_eq!(client.send_command(&["ZADD", "z", "1", "m"])?, "1");
+    assert_eq!(client.send_command_resp(&["ZREM", "z", "m"])?, int(1));
     Ok(())
 }

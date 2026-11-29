@@ -225,6 +225,25 @@ impl Storage {
             .count())
     }
 
+    /// Removes each of `members` from the sorted set at `key`, returning how
+    /// many were actually there. Like Redis, deletes the key once the set is
+    /// left empty. A missing or expired key removes nothing; `WRONGTYPE`,
+    /// changing nothing, if `key` holds another type.
+    pub fn zrem(&mut self, key: &str, members: &[String]) -> Result<usize, anyhow::Error> {
+        let Some(stored_value) = self.data.get_mut(key).filter(|stored| !stored.is_expired()) else {
+            return Ok(0);
+        };
+        let Value::SortedSet(sorted_set) = &mut stored_value.value else {
+            return Err(RedisError::new(WRONG_TYPE).into());
+        };
+
+        let removed = members.iter().filter(|member| sorted_set.remove(member)).count();
+        if sorted_set.is_empty() {
+            self.data.remove(key);
+        }
+        Ok(removed)
+    }
+
     /// `member`'s 0-based rank in the sorted set at `key`, or `None` when the
     /// key is absent or expired or the member is not in the set. Errors with
     /// `WRONGTYPE` if `key` holds another type.
@@ -630,6 +649,43 @@ mod tests {
         storage.set("expired", b"value".to_vec(), Some(10))?;
         thread::sleep(Duration::from_millis(30));
         assert_eq!(storage.zcard("expired")?, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn test_zrem_counts_removed_members_and_deletes_emptied_key() -> Result<(), anyhow::Error> {
+        let mut storage = Storage::new(HashMap::new());
+        storage.zadd("z", &[ScoredMember::new(1.0, "a"), ScoredMember::new(2.0, "b")])?;
+
+        let members = |names: &[&str]| names.iter().map(|name| name.to_string()).collect::<Vec<_>>();
+        assert_eq!(storage.zrem("z", &members(&["a", "missing", "a"]))?, 1);
+        assert_eq!(storage.zrange("z", 0, -1)?, vec!["b".to_string()]);
+
+        assert_eq!(storage.zrem("z", &members(&["b"]))?, 1);
+        assert!(!storage.data.contains_key("z"));
+
+        assert_eq!(storage.zrem("z", &members(&["b"]))?, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn test_zrem_on_string_is_wrong_type_and_leaves_it() -> Result<(), anyhow::Error> {
+        let mut storage = Storage::new(HashMap::new());
+        storage.set("k", b"value".to_vec(), None)?;
+
+        let error = storage.zrem("k", &["m".to_string()]).unwrap_err();
+        assert_eq!(error.downcast::<RedisError>()?.message, WRONG_TYPE);
+        assert_eq!(storage.get("k")?, Some(b"value".to_vec()));
+        Ok(())
+    }
+
+    #[test]
+    fn test_zrem_on_expired_key_removes_nothing() -> Result<(), anyhow::Error> {
+        let mut storage = Storage::new(HashMap::new());
+        storage.set("k", b"value".to_vec(), Some(10))?;
+        thread::sleep(Duration::from_millis(30));
+
+        assert_eq!(storage.zrem("k", &["m".to_string()])?, 0);
         Ok(())
     }
 
