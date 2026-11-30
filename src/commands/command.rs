@@ -8,7 +8,7 @@ use crate::protocol;
 use crate::protocol::DataType;
 use crate::storage::Storage;
 use super::RedisCommand;
-use crate::commands::{self, Config, Echo, Ping, Set, Get, Incr, Keys, Multi, Exec, Discard, Info, ReplConf, PSync, Wait, RPush, LPush, LRange, LLen, LPop, BLPop, Publish, Subscribe, Unsubscribe, Type, XAdd, XRange, XRead, ZAdd, ZRank, ZRange, ZCard, ZScore, ZRem};
+use crate::commands::{self, Config, Echo, Ping, Set, Get, Incr, Keys, Multi, Exec, Discard, Info, ReplConf, PSync, Wait, RPush, LPush, LRange, LLen, LPop, BLPop, Publish, Subscribe, Unsubscribe, Type, XAdd, XRange, XRead, ZAdd, ZRank, ZRange, ZCard, ZScore, ZRem, GeoAdd};
 use crate::connection::ConnectionState;
 use crate::server_state::ServerState;
 
@@ -103,6 +103,7 @@ fn build_command(
         "ZCARD"     => Box::new(ZCard { message }),
         "ZSCORE"    => Box::new(ZScore { message }),
         "ZREM"      => Box::new(ZRem { message }),
+        "GEOADD"    => Box::new(GeoAdd { message }),
         "PSYNC"     => Box::new(PSync { message, server_state: state() }),
         "WAIT"      => Box::new(Wait { message, server_state: state() }),
         _ => return None,
