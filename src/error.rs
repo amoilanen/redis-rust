@@ -18,6 +18,10 @@ impl RedisError {
         RedisError::new("ERR value is not an integer or out of range")
     }
 
+    pub(crate) fn not_a_float() -> RedisError {
+        RedisError::new("ERR value is not a valid float")
+    }
+
     pub(crate) fn as_protocol_error(&self) -> DataType {
         protocol::simple_error(&self.message)
     }

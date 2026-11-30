@@ -5,6 +5,7 @@
 
 use std::str::FromStr;
 use std::sync::Mutex;
+use crate::error::RedisError;
 use crate::protocol::DataType;
 use crate::storage::Storage;
 
@@ -100,6 +101,16 @@ pub(crate) fn try_parsing<T: FromStr, E: Into<anyhow::Error>>(
     text.parse().map_err(|_| error.into())
 }
 
+/// Parses a float argument the way Redis does: any float, including `inf`,
+/// `+inf` and `-inf`, but never NaN.
+pub(crate) fn parse_float(text: &str) -> Result<f64, anyhow::Error> {
+    let value: f64 = try_parsing(text, RedisError::not_a_float())?;
+    if value.is_nan() {
+        return Err(RedisError::not_a_float().into());
+    }
+    Ok(value)
+}
+
 // ---------------------------------------------------------------------------
 // Test-only helpers shared across the command unit tests.
 //
@@ -160,7 +171,6 @@ fn client_error_message(error: anyhow::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::error::RedisError;
 
     #[test]
     fn test_parse_command_name_valid() {
@@ -194,6 +204,23 @@ mod tests {
         let error = try_parsing::<i64, _>("soon", RedisError::new("ERR bad timeout")).unwrap_err();
 
         assert_eq!(client_error_message(error), "ERR bad timeout");
+    }
+
+    #[test]
+    fn test_parse_float_accepts_floats_and_infinities() {
+        assert_eq!(parse_float("10.0").unwrap(), 10.0);
+        assert_eq!(parse_float("-1e3").unwrap(), -1000.0);
+        assert_eq!(parse_float("inf").unwrap(), f64::INFINITY);
+        assert_eq!(parse_float("+inf").unwrap(), f64::INFINITY);
+        assert_eq!(parse_float("-inf").unwrap(), f64::NEG_INFINITY);
+    }
+
+    #[test]
+    fn test_parse_float_rejects_nan_and_text() {
+        for bad in ["nan", "NaN", "abc", ""] {
+            let error = parse_float(bad).unwrap_err();
+            assert_eq!(client_error_message(error), "ERR value is not a valid float");
+        }
     }
 
     #[test]

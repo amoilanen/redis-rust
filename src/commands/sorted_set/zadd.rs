@@ -11,8 +11,7 @@ use std::sync::Mutex;
 use anyhow::anyhow;
 use log::*;
 
-use crate::commands::RedisCommand;
-use crate::commands::sorted_set::score::parse_score;
+use crate::commands::{parse_float, RedisCommand};
 use crate::error::RedisError;
 use crate::protocol;
 use crate::protocol::DataType;
@@ -42,7 +41,7 @@ impl RedisCommand for ZAdd {
         // leaves the set untouched.
         let members: Vec<ScoredMember> = instructions[2..]
             .chunks(2)
-            .map(|pair| Ok(ScoredMember::new(parse_score(&pair[0])?, pair[1].clone())))
+            .map(|pair| Ok(ScoredMember::new(parse_float(&pair[0])?, pair[1].clone())))
             .collect::<Result<_, anyhow::Error>>()?;
 
         debug!("ZADD {} {:?}", key, members);
